@@ -241,7 +241,9 @@ replay (`PropertyDefinition::$replayRegressions = false`), the **env**
   assertion layer marks a run `Risky` when its assertions contradict the
   declared intent (none without `#[ExpectNoAssertions]`, some with it);
   `TestoTrialExecutor` counts passing and risky runs, and `mapResult()` turns a
-  passing property whose every passing run was risky into `Status::Risky`.
+  passing property into `Status::Risky` when every passing run was risky —
+  or, under `#[ExpectNoAssertions]`, when any was (one asserting run makes
+  the mark stale).
   No passing run at all (phases without Random) keeps `Passed`. Pinned
   end-to-end by `AssertionFreeFixture`.
 - **CI workflows are SHA-pinned.** Every `uses:` in `.github/workflows/*.yml`

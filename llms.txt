@@ -73,8 +73,8 @@ installation fails at resolution time.
 - A property whose every passing run recorded no assertion is reported
   `Status::Risky` (not a failure; the suite stays green). `#[ExpectNoAssertions]`
   declares a body that checks by throwing and makes it `Passed`; with the
-  attribute, a property that does assert (or passes via `throws:`) is `Risky`.
-  One asserting run is enough for `Passed`; with no passing run at all (phases
+  attribute, a property that asserts on any run (or passes via `throws:`) is
+  `Risky`. Without it, one asserting run is enough for `Passed`; with no passing run at all (phases
   without Random) the engine's verdict stands.
 - `failOn: E_DEPRECATED | E_WARNING` turns matching PHP diagnostics raised by a
   run into an `ErrorException` — a run failure, shrunk like any other. Default

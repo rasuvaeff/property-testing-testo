@@ -43,12 +43,13 @@ use Testo\Core\Value\Status;
  * an expected class turns the failure into a pass — recorded as an assertion,
  * the way Testo's own expectation is — and a run that ends without it fails.
  *
- * It also remembers whether any passing run asserted anything. Testo's
+ * It also remembers which passing runs were risky. Testo's
  * per-run assertion layer reports a run that contradicts the test's declared
  * intent — no assertion without `#[ExpectNoAssertions]`, or assertions with
  * it — as `Risky`; such a run is still a successful property check, but a
- * property whose every passing run was risky is reported `Risky` as a whole,
- * the verdict a plain test without assertions gets.
+ * property is reported `Risky` as a whole when every passing run was — or,
+ * under `#[ExpectNoAssertions]`, when any was: one asserting run already
+ * makes the mark stale.
  *
  * @internal
  */
@@ -189,7 +190,7 @@ final class TestoTrialExecutor implements TrialExecutor
         // The fulfilled expectation is an assertion, so a run that throws is
         // risky exactly when the test declared it asserts nothing — the
         // verdict Testo gives its own expectation under that attribute.
-        return $this->pass($this->info->getAttribute(ExpectNoAssertions::class) !== null);
+        return $this->pass($this->declaresNoAssertions());
     }
 
     private function pass(bool $risky): TrialOutcome
@@ -204,15 +205,24 @@ final class TestoTrialExecutor implements TrialExecutor
     }
 
     /**
-     * Whether every passing run so far was risky (and there was one): the
-     * property as a whole then asserted nothing (or contradicted
-     * `#[ExpectNoAssertions]`) and is reported `Risky`, not `Passed`. With no
-     * passing run at all — phases that skip the random one — there is no run
-     * to judge, and the verdict stays the engine's.
+     * Whether the passing runs so far make the property risky as a whole:
+     * every one of them asserted nothing, or — under `#[ExpectNoAssertions]` —
+     * any one of them asserted, contradicting the mark. With no passing run
+     * at all — phases that skip the random one — there is no run to judge,
+     * and the verdict stays the engine's.
      */
-    public function everyPassingRunRisky(): bool
+    public function passingRunsAreRisky(): bool
     {
-        return $this->passed > 0 && $this->riskyPassed === $this->passed;
+        if ($this->passed === 0) {
+            return false;
+        }
+
+        return $this->declaresNoAssertions() ? $this->riskyPassed > 0 : $this->riskyPassed === $this->passed;
+    }
+
+    private function declaresNoAssertions(): bool
+    {
+        return $this->info->getAttribute(ExpectNoAssertions::class) !== null;
     }
 
     /**

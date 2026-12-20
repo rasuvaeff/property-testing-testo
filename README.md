@@ -163,8 +163,8 @@ What the adapter does and does not combine with:
   the suite stays green — but the report flags it. A body that checks by
   throwing (`StateMachine::check()`, a hand-rolled `if (...) throw`) declares
   that with `#[ExpectNoAssertions]` and is then `Passed`; a property marked
-  with it that does assert is `Risky` again, as Testo judges a stale mark.
-  One asserting run is enough for `Passed`.
+  with it that asserts on any run is `Risky` again, as Testo judges a stale
+  mark. Without the attribute, one asserting run is enough for `Passed`.
 - **A data provider cannot be combined with `#[Property]`** — the generators
   supply the arguments — and `#[Property]` on a function-based case is
   refused: both are reported as an error of the test with a message, as is

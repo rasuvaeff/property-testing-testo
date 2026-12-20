@@ -6,7 +6,7 @@
   is reported `Status::Risky` instead of `Passed`, like a plain Testo test
   without assertions. `Risky` is not a failure, so suites stay green.
   `#[ExpectNoAssertions]` declares a body that checks by throwing and keeps it
-  `Passed`; with that attribute, a property that does assert (or passes
+  `Passed`; with that attribute, a property that asserts on any run (or passes
   through `throws:`) is `Risky`. Before, the per-run verdict was folded into a
   pass and `#[ExpectNoAssertions]` had no effect. Fixes #97.
 - **Docs:** README (EN/RU) and `llms.txt` no longer say `#[ExpectException]`

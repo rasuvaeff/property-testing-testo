@@ -202,7 +202,7 @@ final readonly class PropertyInterceptor implements TestRunInterceptor
             return new TestResult(info: $info, status: Status::Skipped, failure: $executor->firstSkip(), attributes: $executor->attributes());
         }
 
-        return $this->mapResult($info, $result, $executor->attributes(), $executor->everyPassingRunRisky());
+        return $this->mapResult($info, $result, $executor->attributes(), $executor->passingRunsAreRisky());
     }
 
     /**
@@ -261,8 +261,9 @@ final readonly class PropertyInterceptor implements TestRunInterceptor
      * excessive-discard warning for the outcomes that completed (or exhausted)
      * their random phase.
      *
-     * A passing property whose every passing run was risky is reported
-     * `Risky`: it asserted nothing, like a plain test without assertions.
+     * A passing property whose passing runs were risky is reported `Risky`:
+     * it asserted nothing, like a plain test without assertions, or asserted
+     * under `#[ExpectNoAssertions]`.
      *
      * @param array<non-empty-string, mixed> $attributes
      */
