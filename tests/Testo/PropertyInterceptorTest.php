@@ -32,6 +32,7 @@ use Rasuvaeff\PropertyTesting\Testo\Tests\Support\Env;
 use Rasuvaeff\PropertyTesting\TimeBudgetExceededException;
 use Testo\Application\Internal\MessengerHub;
 use Testo\Assert;
+use Testo\Assert\ExpectNoAssertions;
 use Testo\Assert\State\Assertion\AssertionException;
 use Testo\Assert\State\Expectation\ExpectationFailed;
 use Testo\Codecov\Covers;
@@ -320,6 +321,74 @@ final class PropertyInterceptorTest
 
         Assert::same($result->status, Status::Passed);
         Assert::same($runs, 5);
+    }
+
+    public function aPropertyWhoseEveryRunIsRiskyIsReportedRisky(): void
+    {
+        $interceptor = new PropertyInterceptor($this->createMessenger());
+        $next = static fn(TestInfo $info): TestResult => new TestResult(info: $info, status: Status::Risky);
+
+        $result = $interceptor->runTest($this->info(PassingStub::class, 'check'), $next);
+
+        Assert::same($result->status, Status::Risky);
+        Assert::null($result->failure);
+    }
+
+    public function aPropertyWithOneAssertingRunIsReportedPassed(): void
+    {
+        $interceptor = new PropertyInterceptor($this->createMessenger());
+        $runs = 0;
+        $next = static function (TestInfo $info) use (&$runs): TestResult {
+            ++$runs;
+
+            return new TestResult(info: $info, status: $runs === 3 ? Status::Passed : Status::Risky);
+        };
+
+        $result = $interceptor->runTest($this->info(PassingStub::class, 'check'), $next);
+
+        Assert::same($result->status, Status::Passed);
+    }
+
+    public function oneAssertingRunUnderExpectNoAssertionsIsReportedRisky(): void
+    {
+        // Under the attribute a run that asserts is Risky per run; one is
+        // enough to make the mark stale for the whole property.
+        $interceptor = new PropertyInterceptor($this->createMessenger());
+        $runs = 0;
+        $next = static function (TestInfo $info) use (&$runs): TestResult {
+            ++$runs;
+
+            return new TestResult(info: $info, status: $runs === 3 ? Status::Risky : Status::Passed);
+        };
+        $info = $this->info(PassingStub::class, 'check')->withAttribute(ExpectNoAssertions::class, new ExpectNoAssertions());
+
+        $result = $interceptor->runTest($info, $next);
+
+        Assert::same($result->status, Status::Risky);
+    }
+
+    public function expectNoAssertionsWithNoAssertingRunIsReportedPassed(): void
+    {
+        $interceptor = new PropertyInterceptor($this->createMessenger());
+        $next = static fn(TestInfo $info): TestResult => new TestResult(info: $info, status: Status::Passed);
+        $info = $this->info(PassingStub::class, 'check')->withAttribute(ExpectNoAssertions::class, new ExpectNoAssertions());
+
+        $result = $interceptor->runTest($info, $next);
+
+        Assert::same($result->status, Status::Passed);
+    }
+
+    public function throwsUnderExpectNoAssertionsIsReportedRisky(): void
+    {
+        // The fulfilled expectation is an assertion: declaring none
+        // contradicts it, as Testo's own expectation under the attribute.
+        $interceptor = new PropertyInterceptor($this->createMessenger());
+        $next = static fn(TestInfo $info): TestResult => new TestResult(info: $info, status: Status::Error, failure: new \DomainException('as expected'));
+        $info = $this->info(ThrowsStub::class, 'check')->withAttribute(ExpectNoAssertions::class, new ExpectNoAssertions());
+
+        $result = $interceptor->runTest($info, $next);
+
+        Assert::same($result->status, Status::Risky);
     }
 
     public function throwsAcceptsASubclassOfTheExpectedException(): void

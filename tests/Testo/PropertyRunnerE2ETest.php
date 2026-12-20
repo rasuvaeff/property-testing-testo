@@ -12,6 +12,7 @@ use Rasuvaeff\PropertyTesting\GenerationExhaustedException;
 use Rasuvaeff\PropertyTesting\PropertyViolationException;
 use Rasuvaeff\PropertyTesting\RegressionViolationException;
 use Rasuvaeff\PropertyTesting\Runner\FilesystemCorpus;
+use Rasuvaeff\PropertyTesting\Testo\Tests\Fixture\AssertionFreeFixture;
 use Rasuvaeff\PropertyTesting\Testo\Tests\Fixture\AssumeDiscardFixture;
 use Rasuvaeff\PropertyTesting\Testo\Tests\Fixture\CorpusRegressionFixture;
 use Rasuvaeff\PropertyTesting\Testo\Tests\Fixture\CoverageFixture;
@@ -161,6 +162,36 @@ final class PropertyRunnerE2ETest
         // recorded as one, the way Testo's own #[ExpectException] is, so the
         // aggregate is Passed rather than Risky.
         $result = TestRunner::runTest([ThrowsFixture::class, 'everyRunThrowsTheExpectedClass']);
+
+        Assert::same($result->status, Status::Passed);
+    }
+
+    public function aPropertyWhoseRunsAssertNothingIsRisky(): void
+    {
+        $result = TestRunner::runTest([AssertionFreeFixture::class, 'assertsNothing']);
+
+        Assert::same($result->status, Status::Risky);
+        // Risky is a warning, not a failure: the suite stays green.
+        Assert::false($result->status->isFailure());
+    }
+
+    public function expectNoAssertionsTurnsAnAssertionFreePropertyPassed(): void
+    {
+        $result = TestRunner::runTest([AssertionFreeFixture::class, 'declaresItAssertsNothing']);
+
+        Assert::same($result->status, Status::Passed);
+    }
+
+    public function aPropertyThatAssertsIsPassed(): void
+    {
+        $result = TestRunner::runTest([AssertionFreeFixture::class, 'asserts']);
+
+        Assert::same($result->status, Status::Passed);
+    }
+
+    public function aPropertyThatAssertsOnSomeRunsIsPassed(): void
+    {
+        $result = TestRunner::runTest([AssertionFreeFixture::class, 'assertsOnlyOnSomeRuns']);
 
         Assert::same($result->status, Status::Passed);
     }

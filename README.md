@@ -47,7 +47,10 @@ Everything is preserved:
   environment variables;
 - the counterexample message format;
 - a regression corpus written by 2.8 (`PROPERTY_DB`) is read as-is;
-- seed determinism: a seed recorded under 2.8 reproduces the same inputs.
+- seeds under the core's epoch policy: a corpus entry that stores the failing
+  values replays as-is, while a seed-only entry recorded under an older
+  sequence epoch is skipped rather than replayed — the same seed number is not
+  promised to produce the same inputs once a release shifts a distribution.
 
 The engine now lives in `rasuvaeff/property-testing-core` (pulled in
 automatically), which `conflict`s with the old package — Composer will refuse a
@@ -154,6 +157,14 @@ What the adapter does and does not combine with:
   expectation belongs to the input that failed it and is shrunk like any other
   falsification. Build per-input doubles in a `#[BeforeTest]` hook when their
   state must not carry across generated inputs.
+- **A property whose runs assert nothing is `Risky`**, like a plain Testo test
+  without assertions: when every passing run recorded no assertion, the
+  aggregate status is `Risky` instead of `Passed`. `Risky` is not a failure —
+  the suite stays green — but the report flags it. A body that checks by
+  throwing (`StateMachine::check()`, a hand-rolled `if (...) throw`) declares
+  that with `#[ExpectNoAssertions]` and is then `Passed`; a property marked
+  with it that asserts on any run is `Risky` again, as Testo judges a stale
+  mark. Without the attribute, one asserting run is enough for `Passed`.
 - **A data provider cannot be combined with `#[Property]`** — the generators
   supply the arguments — and `#[Property]` on a function-based case is
   refused: both are reported as an error of the test with a message, as is
@@ -362,7 +373,7 @@ public function delayStaysWithinCap(
 | `path` | Replays a recorded shrink descent (`CounterExample::$path`) instead of searching for it; requires `seed` |
 | `edgeCases` | `EdgeCases::None` turns off the numeric boundary bias — for a property the edges only cost runs |
 | `auto` | Derives generators from the property's signature for every parameter the provider does not cover; the provider becomes partial overrides. Off by default, and stays off |
-| `throws` | The exception class every run must throw — a run that throws it passes, one that returns normally or throws another class fails and shrinks. The per-run replacement for `#[ExpectException]`, which is refused on a property |
+| `throws` | The exception class every run must throw — a run that throws it passes, one that returns normally or throws another class fails and shrinks. An adapter alternative to `#[ExpectException]`, which is also supported and evaluated per run |
 | `failOn` | PHP diagnostic bitmask that turns matching warnings, notices or deprecations into shrinkable run failures; `0` disables it and `@`-suppressed diagnostics stay suppressed |
 | `exhaustive` | Walk the whole parameter domain instead of sampling it when every generator is `Enumerable` and the product fits `exhaustiveBudget`; otherwise the phase samples and a warning says why. `runs` is ignored when it walks — see the [core README](https://github.com/rasuvaeff/property-testing-core#exhaustive-mode) |
 | `exhaustiveBudget` | The largest domain `exhaustive` walks (default 10 000) |
