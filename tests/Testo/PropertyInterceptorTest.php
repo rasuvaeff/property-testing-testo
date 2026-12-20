@@ -2728,7 +2728,7 @@ final class PropertyInterceptorTest
         $file = tempnam(sys_get_temp_dir(), 'prop-db-file-');
         \assert(is_string($file));
         $db = match ($kind) {
-            'uncreatable directory' => '/proc/prop-db-' . bin2hex(random_bytes(6)),
+            'uncreatable directory' => $file . '/corpus',
             'regular file' => $file,
             default => 'redis://127.0.0.1:1',
         };
@@ -2751,7 +2751,7 @@ final class PropertyInterceptorTest
 
             $messages = $messenger->getMessages()->channel(Messenger::CHANNEL_STDERR);
             Assert::same(count($messages), 1);
-            Assert::string($messages[0]->content)->startsWith(sprintf('Property "check" corpus unavailable (%s): ', $operation));
+            Assert::true(str_starts_with($messages[0]->content, sprintf('Property "check" corpus unavailable (%s): ', $operation)));
             Assert::same($messages[0]->level, Level::Warning);
         } finally {
             $restoreEnv();
