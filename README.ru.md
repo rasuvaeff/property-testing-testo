@@ -58,7 +58,7 @@ composer require --dev rasuvaeff/property-testing-testo
 ## Требования
 
 - PHP 8.2 – 8.6
-- [`rasuvaeff/property-testing-core`](https://packagist.org/packages/rasuvaeff/property-testing-core) `^1.6`
+- [`rasuvaeff/property-testing-core`](https://packagist.org/packages/rasuvaeff/property-testing-core) `^1.9`
 - [`testo/testo`](https://packagist.org/packages/testo/testo) `^0.10.39`
 
 ## Установка
