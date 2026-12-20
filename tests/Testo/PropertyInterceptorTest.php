@@ -46,6 +46,7 @@ use Testo\Core\Definition\CaseDefinition;
 use Testo\Core\Definition\TestDefinition;
 use Testo\Core\Exception\CancelTest;
 use Testo\Core\Exception\SkipTest;
+use Testo\Core\Log\Level;
 use Testo\Core\Log\Message;
 use Testo\Core\Value\CaseInstance;
 use Testo\Core\Value\Status;
@@ -2483,7 +2484,6 @@ final class PropertyInterceptorTest
             $result = $interceptor->runTest($this->info(NoSeedFalsifyingStub::class, 'check'), $next);
 
             Assert::instanceOf($result->failure, PropertyViolationException::class);
-            \assert($result->failure instanceof PropertyViolationException);
 
             // The minimised input is stored as data, so the regression replays as
             // a single run rather than a whole random phase.
@@ -2523,7 +2523,6 @@ final class PropertyInterceptorTest
             // The recorded input is already minimal: it runs once, verbatim, and is
             // reported without shrinking.
             Assert::instanceOf($result->failure, RegressionViolationException::class);
-            \assert($result->failure instanceof RegressionViolationException);
             Assert::same($result->failure->getArguments(), ['x' => 77]);
             Assert::same($result->failure->getSeed(), 4242);
             Assert::same($seen, [[77]]);
@@ -2712,6 +2711,87 @@ final class PropertyInterceptorTest
             Assert::instanceOf($result->failure, PropertyViolationException::class);
         } finally {
             $restoreEnv();
+        }
+    }
+
+    /**
+     * A corpus that cannot be reached used to be swallowed whole: nothing said
+     * the counterexamples were going nowhere. It is a warning now, without
+     * PROPERTY_VERBOSE, and the verdict is untouched. A filesystem corpus is
+     * only written when a property falsifies (reading a missing document is
+     * an empty corpus), so that is where an unusable directory shows; an
+     * unreachable Redis already fails the read of a passing property.
+     */
+    #[DataProvider('unreachableCorpusProvider')]
+    public function warnsOnceWhenTheCorpusIsUnavailable(string $kind, string $operation, bool $falsify): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'prop-db-file-');
+        \assert(is_string($file));
+        $db = match ($kind) {
+            'uncreatable directory' => $file . '/corpus',
+            'regular file' => $file,
+            default => 'redis://127.0.0.1:1',
+        };
+        $restoreEnv = Env::set('PROPERTY_DB', $db);
+
+        try {
+            $messenger = $this->createMessenger();
+            $interceptor = new PropertyInterceptor($messenger);
+            $next = static fn(TestInfo $info): TestResult => $falsify
+                ? new TestResult(info: $info, status: Status::Failed, failure: new \RuntimeException('always'))
+                : new TestResult(info: $info, status: Status::Passed);
+
+            $result = $interceptor->runTest($this->info(NoSeedFalsifyingStub::class, 'check'), $next);
+
+            if ($falsify) {
+                Assert::instanceOf($result->failure, PropertyViolationException::class);
+            } else {
+                Assert::same($result->status, Status::Passed);
+            }
+
+            $messages = $messenger->getMessages()->channel(Messenger::CHANNEL_STDERR);
+            Assert::same(count($messages), 1);
+            Assert::true(str_starts_with($messages[0]->content, sprintf('Property "check" corpus unavailable (%s): ', $operation)));
+            Assert::same($messages[0]->level, Level::Warning);
+        } finally {
+            $restoreEnv();
+            @unlink($file);
+        }
+    }
+
+    public static function unreachableCorpusProvider(): iterable
+    {
+        yield 'uncreatable directory' => ['uncreatable directory', 'remember', true];
+        yield 'regular file' => ['regular file', 'remember', true];
+        yield 'refused redis' => ['refused redis', 'recall', false];
+    }
+
+    public function warnsWhenARecordedSeedReplaysInconclusively(): void
+    {
+        $dir = $this->tempStorageDir();
+        $restoreEnv = Env::set('PROPERTY_DB', $dir);
+
+        try {
+            $this->writeSeedEntry($dir, NoSeedFalsifyingStub::class . '::check', 999);
+
+            $messenger = $this->createMessenger();
+            $interceptor = new PropertyInterceptor($messenger);
+            $next = static fn(TestInfo $info): TestResult => new TestResult(
+                info: $info,
+                status: Status::Error,
+                failure: new AssumptionSkipped(),
+            );
+
+            $interceptor->runTest($this->info(NoSeedFalsifyingStub::class, 'check'), $next);
+
+            $warnings = array_values(array_filter(
+                array_map(static fn(Message $m): string => $m->content, $messenger->getMessages()->channel(Messenger::CHANNEL_STDERR)),
+                static fn(string $line): bool => str_contains($line, 'replay inconclusive'),
+            ));
+            Assert::same($warnings, ['Property "check" replay inconclusive for corpus seed 999 (GaveUp); the entry is kept']);
+        } finally {
+            $restoreEnv();
+            $this->cleanupDir($dir);
         }
     }
 

@@ -58,7 +58,7 @@ composer require --dev rasuvaeff/property-testing-testo
 ## Требования
 
 - PHP 8.2 – 8.6
-- [`rasuvaeff/property-testing-core`](https://packagist.org/packages/rasuvaeff/property-testing-core) `^1.6`
+- [`rasuvaeff/property-testing-core`](https://packagist.org/packages/rasuvaeff/property-testing-core) `^1.9`
 - [`testo/testo`](https://packagist.org/packages/testo/testo) `^0.10.39`
 
 ## Установка
@@ -427,6 +427,16 @@ TLS. Форма до 0.7 с префиксом в пути (`redis://host/suite-
 схемой — опечатка `rediss://`, другой бэкенд — тоже ошибка, а не каталог с
 именем схемы. Учётные данные в DSN (`redis://user:pass@host`) отклоняются, а не
 молча отбрасываются; пароль Redis AUTH передаётся в `PROPERTY_DB_PASSWORD`.
+
+Корпус, которым нельзя воспользоваться, — каталог, который не создаётся или не
+пишется, путь к обычному файлу, недоступный Redis, — не валит свойство, но и
+больше не молчит: на каждую неудачную операцию печатается одно предупреждение
+в stderr-канал Testo (виден без `-v`), без `PROPERTY_VERBOSE`, например
+`Property "check" corpus unavailable (remember): …`. Каталог пишется только при
+фальсификации, поэтому сломанный каталог виден именно тогда. Записанный seed,
+чей повтор не воспроизвёл падение и не прошёл (gave up, кончился бюджет),
+остаётся в корпусе и печатает
+`Property "check" replay inconclusive for corpus seed N (GaveUp); the entry is kept`.
 
 #### Как записи попадают в корпус
 

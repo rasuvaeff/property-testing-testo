@@ -21,18 +21,12 @@ final class AssertionFreeFixture
 {
     #[Test]
     #[Property(runs: 5, seed: 1, generators: 'ints')]
-    public function assertsNothing(int $x): void
-    {
-        $x + 1;
-    }
+    public function assertsNothing(int $x): void {}
 
     #[Test]
     #[Property(runs: 5, seed: 1, generators: 'ints')]
     #[ExpectNoAssertions]
-    public function declaresItAssertsNothing(int $x): void
-    {
-        $x + 1;
-    }
+    public function declaresItAssertsNothing(int $x): void {}
 
     #[Test]
     #[Property(runs: 5, seed: 1, generators: 'ints')]
