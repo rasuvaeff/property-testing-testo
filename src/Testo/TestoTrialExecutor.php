@@ -140,7 +140,7 @@ final class TestoTrialExecutor implements TrialExecutor
             // the aggregate property result owns its final status.
             // Remembered as risky: a property whose every passing run was
             // risky is reported Risky as a whole.
-            return $this->expectedExceptionClass === null ? $this->pass(true) : $this->verdict(null);
+            return $this->expectedExceptionClass === null ? $this->pass(risky: true) : $this->verdict(null);
         }
 
         // Failed, Error and Aborted: anything that is not a success is not
@@ -158,7 +158,7 @@ final class TestoTrialExecutor implements TrialExecutor
     private function verdict(?\Throwable $failure): TrialOutcome
     {
         if ($this->expectedExceptionClass === null) {
-            return $failure instanceof \Throwable ? TrialOutcome::failed($failure) : $this->pass(false);
+            return $failure instanceof \Throwable ? TrialOutcome::failed($failure) : $this->pass(risky: false);
         }
 
         if (!$failure instanceof \Throwable) {

@@ -431,6 +431,16 @@ typo, another backend — is likewise an error, never a directory named after th
 scheme. Credentials in the DSN (`redis://user:pass@host`) are rejected rather
 than silently dropped; pass the Redis AUTH password in `PROPERTY_DB_PASSWORD`.
 
+A corpus that cannot be used — a directory that cannot be created or written,
+a path that is a regular file, an unreachable Redis — does not fail the property
+and is no longer silent either: one warning per failed operation is printed
+on Testo's stderr channel (printed at normal verbosity), without `PROPERTY_VERBOSE`, e.g.
+`Property "check" corpus unavailable (remember): …`. A directory is only written
+when a property falsifies, so that is when a broken one shows. A recorded seed
+whose replay neither reproduces the failure nor passes (gave up, ran out of
+budget) keeps its entry and prints
+`Property "check" replay inconclusive for corpus seed N (GaveUp); the entry is kept`.
+
 #### How entries are recorded
 
 Set `PROPERTY_DB` to a directory and every falsified property records its

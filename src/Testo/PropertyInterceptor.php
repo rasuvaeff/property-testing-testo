@@ -13,7 +13,9 @@ use Rasuvaeff\PropertyTesting\PropertyTestingException;
 use Rasuvaeff\PropertyTesting\Runner\Clock;
 use Rasuvaeff\PropertyTesting\Runner\Corpus;
 use Rasuvaeff\PropertyTesting\Runner\DiagnosticLevel;
+use Rasuvaeff\PropertyTesting\Runner\DiagnosticLine;
 use Rasuvaeff\PropertyTesting\Runner\DiagnosticLines;
+use Rasuvaeff\PropertyTesting\Runner\DiagnosticListener;
 use Rasuvaeff\PropertyTesting\Runner\Environment;
 use Rasuvaeff\PropertyTesting\Runner\PropertyDefinition;
 use Rasuvaeff\PropertyTesting\Runner\PropertyResult;
@@ -178,6 +180,16 @@ final readonly class PropertyInterceptor implements TestRunInterceptor
         }
 
         $listeners = $this->listeners;
+        // Always on, unlike the trace: a corpus that cannot be read or written
+        // (or a recorded seed that replays inconclusively) is reported on the
+        // channel the distribution report uses, instead of passing silently.
+        $listeners[] = new DiagnosticListener(function (DiagnosticLine $line): void {
+            $this->messenger->log(
+                Messenger::CHANNEL_STDERR,
+                $line->text,
+                $line->level === DiagnosticLevel::Warning ? Level::Warning : Level::Info,
+            );
+        });
 
         if ($environment->verbose) {
             $listeners[] = new VerboseListener($this->messenger);

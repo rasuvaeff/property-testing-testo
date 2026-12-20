@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.0 — 2026-12-20
+
+- **Added:** corpus failures are reported. Every run registers core's
+  `Runner\DiagnosticListener`, so an unusable `PROPERTY_DB` — a directory that
+  cannot be created or written, a path that is a regular file, an unreachable
+  Redis — prints `Property "…" corpus unavailable (<operation>): <reason>` on
+  Testo's `CHANNEL_STDERR` at `Level::Warning` (shown at normal verbosity), without `PROPERTY_VERBOSE`; it used to be silent.
+  The verdict is unchanged. A directory corpus is written only when a property
+  falsifies, so a broken directory shows on that run. A corpus seed replay that
+  neither reproduces nor passes prints `replay inconclusive for corpus seed N`
+  and keeps the entry. Fixes #99.
+- **Changed:** requires `rasuvaeff/property-testing-core` `^1.9` (inconclusive
+  corpus replays no longer fail the property; see core's 1.9.0 changelog).
+
 ## 1.5.0 — 2026-12-20
 
 - **Changed:** a `#[Property]` whose every passing run recorded no assertion
