@@ -9,6 +9,7 @@ use Rasuvaeff\PropertyTesting\Runner\FailOnTrialExecutor;
 use Rasuvaeff\PropertyTesting\Runner\TrialExecutor;
 use Rasuvaeff\PropertyTesting\Runner\TrialOutcome;
 use Testo\Assert;
+use Testo\Assert\ExpectNoAssertions;
 use Testo\Assert\State\Assertion\AssertionException;
 use Testo\Assert\State\Expectation\ExpectationFailed;
 use Testo\Codecov\Result\CoverageResult;
@@ -42,6 +43,13 @@ use Testo\Core\Value\Status;
  * an expected class turns the failure into a pass — recorded as an assertion,
  * the way Testo's own expectation is — and a run that ends without it fails.
  *
+ * It also remembers whether any passing run asserted anything. Testo's
+ * per-run assertion layer reports a run that contradicts the test's declared
+ * intent — no assertion without `#[ExpectNoAssertions]`, or assertions with
+ * it — as `Risky`; such a run is still a successful property check, but a
+ * property whose every passing run was risky is reported `Risky` as a whole,
+ * the verdict a plain test without assertions gets.
+ *
  * @internal
  */
 final class TestoTrialExecutor implements TrialExecutor
@@ -56,6 +64,10 @@ final class TestoTrialExecutor implements TrialExecutor
     private int $skipped = 0;
 
     private ?\Throwable $firstSkip = null;
+
+    private int $passed = 0;
+
+    private int $riskyPassed = 0;
 
     /**
      * @param \Closure(TestInfo): TestResult $next
@@ -125,7 +137,9 @@ final class TestoTrialExecutor implements TrialExecutor
             // Testo's per-run assertion layer marks an assertion-free body
             // risky. A completed body is still a successful property check;
             // the aggregate property result owns its final status.
-            return $this->verdict(null);
+            // Remembered as risky: a property whose every passing run was
+            // risky is reported Risky as a whole.
+            return $this->expectedExceptionClass === null ? $this->pass(true) : $this->verdict(null);
         }
 
         // Failed, Error and Aborted: anything that is not a success is not
@@ -143,7 +157,7 @@ final class TestoTrialExecutor implements TrialExecutor
     private function verdict(?\Throwable $failure): TrialOutcome
     {
         if ($this->expectedExceptionClass === null) {
-            return $failure instanceof \Throwable ? TrialOutcome::failed($failure) : TrialOutcome::passed();
+            return $failure instanceof \Throwable ? TrialOutcome::failed($failure) : $this->pass(false);
         }
 
         if (!$failure instanceof \Throwable) {
@@ -172,7 +186,33 @@ final class TestoTrialExecutor implements TrialExecutor
         $thrown = $failure;
         Assert::instanceOf($thrown, $this->expectedExceptionClass);
 
+        // The fulfilled expectation is an assertion, so a run that throws is
+        // risky exactly when the test declared it asserts nothing — the
+        // verdict Testo gives its own expectation under that attribute.
+        return $this->pass($this->info->getAttribute(ExpectNoAssertions::class) !== null);
+    }
+
+    private function pass(bool $risky): TrialOutcome
+    {
+        ++$this->passed;
+
+        if ($risky) {
+            ++$this->riskyPassed;
+        }
+
         return TrialOutcome::passed();
+    }
+
+    /**
+     * Whether every passing run so far was risky (and there was one): the
+     * property as a whole then asserted nothing (or contradicted
+     * `#[ExpectNoAssertions]`) and is reported `Risky`, not `Passed`. With no
+     * passing run at all — phases that skip the random one — there is no run
+     * to judge, and the verdict stays the engine's.
+     */
+    public function everyPassingRunRisky(): bool
+    {
+        return $this->passed > 0 && $this->riskyPassed === $this->passed;
     }
 
     /**

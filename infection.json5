@@ -8,6 +8,9 @@
         "summary": "build/infection-summary.log"
     },
     "testFramework": "testo",
+    // Only the Unit suite: the initial run would otherwise execute the
+    // time-sensitive Benchmarks (and the Examples) suites too.
+    "testFrameworkOptions": "--suite=Unit",
     // The adapter is thin glue with no equivalent mutants: every mutant,
     // covered or not (--with-uncovered), is killed, so the gate enforces
     // exactly that. Dropping it back to 90 would

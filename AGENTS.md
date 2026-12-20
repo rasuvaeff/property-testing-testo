@@ -237,6 +237,13 @@ replay (`PropertyDefinition::$replayRegressions = false`), the **env**
   is not `Risky` for a body that asserts nothing else — `throws:` with
   `#[ExpectNoAssertions]` therefore comes out `Risky`, as Testo's own
   expectation would.
+- **The aggregate is `Risky` when every passing run was.** Testo's per-run
+  assertion layer marks a run `Risky` when its assertions contradict the
+  declared intent (none without `#[ExpectNoAssertions]`, some with it);
+  `TestoTrialExecutor` counts passing and risky runs, and `mapResult()` turns a
+  passing property whose every passing run was risky into `Status::Risky`.
+  No passing run at all (phases without Random) keeps `Passed`. Pinned
+  end-to-end by `AssertionFreeFixture`.
 - **CI workflows are SHA-pinned.** Every `uses:` in `.github/workflows/*.yml`
   references a 40-char commit SHA with a `# vN` trailing comment
   (e.g. `actions/checkout@<sha> # v4`). Never revert to floating `@vN` tags.
