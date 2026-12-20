@@ -6,7 +6,7 @@ Guidance for AI agents working on this package. Read before changing code.
 
 The Testo adapter of the property-testing family — a thin layer over
 `rasuvaeff/property-testing-core` and a **drop-in replacement for the frozen
-`rasuvaeff/property-testing` 2.x**. It ships exactly four classes:
+`rasuvaeff/property-testing` 2.x**. It ships exactly five classes:
 
 - `Rasuvaeff\PropertyTesting\Property` — the attribute, on the same FQCN 2.x
   used (this is what makes the migration a dependency swap with zero code
@@ -20,7 +20,13 @@ The Testo adapter of the property-testing family — a thin layer over
 - `Rasuvaeff\PropertyTesting\Testo\TestoTrialExecutor` — executes the property
   body through Testo's pipeline and merges every run's `TestResult` attributes;
 - `Rasuvaeff\PropertyTesting\Testo\VerboseListener` — `PROPERTY_VERBOSE`
-  output as an engine event listener.
+  output as an engine event listener;
+- `Rasuvaeff\PropertyTesting\Testo\NotExercisedSummary` — counts core's
+  `PropertyNotExercised` per suite (one tally per Testo `EventListenerCollector`,
+  since Testo builds an interceptor per test) and logs one summary line on
+  `TestSuiteFinished`. Testo clones the event dispatcher per scope, so a
+  `SessionFinished` listener registered from a test never fires — the suite is
+  the widest scope an interceptor can reach.
 
 Everything algorithmic — generators, shrinking, the runner, the corpus, the
 state machine, events — lives in `rasuvaeff/property-testing-core`. Engine

@@ -11,12 +11,14 @@ use Rasuvaeff\PropertyTesting\Classify;
 use Rasuvaeff\PropertyTesting\CounterExample;
 use Rasuvaeff\PropertyTesting\CoverageViolationException;
 use Rasuvaeff\PropertyTesting\DeadlineExceededException;
+use Rasuvaeff\PropertyTesting\Event\PropertyEvent;
 use Rasuvaeff\PropertyTesting\Event\PropertyStarted;
 use Rasuvaeff\PropertyTesting\Event\RunStarted;
 use Rasuvaeff\PropertyTesting\ExampleViolationException;
 use Rasuvaeff\PropertyTesting\GaveUpException;
 use Rasuvaeff\PropertyTesting\Gen;
 use Rasuvaeff\PropertyTesting\Property;
+use Rasuvaeff\PropertyTesting\PropertyListener;
 use Rasuvaeff\PropertyTesting\PropertyViolationException;
 use Rasuvaeff\PropertyTesting\RegressionViolationException;
 use Rasuvaeff\PropertyTesting\Runner\DeadlineExceeded;
@@ -29,6 +31,7 @@ use Rasuvaeff\PropertyTesting\Testo\PropertyInterceptor;
 use Rasuvaeff\PropertyTesting\Testo\TestoTrialExecutor;
 use Rasuvaeff\PropertyTesting\Testo\Tests\Support\CollectingListener;
 use Rasuvaeff\PropertyTesting\Testo\Tests\Support\Env;
+use Rasuvaeff\PropertyTesting\Testo\Tests\Support\RecordingCollector;
 use Rasuvaeff\PropertyTesting\TimeBudgetExceededException;
 use Testo\Application\Internal\MessengerHub;
 use Testo\Assert;
@@ -52,6 +55,7 @@ use Testo\Core\Value\CaseInstance;
 use Testo\Core\Value\Status;
 use Testo\Data\DataProvider;
 use Testo\ErrorHandler\WithoutErrorHandler;
+use Testo\Event\TestSuite\TestSuiteFinished;
 use Testo\Lifecycle\AfterTest;
 use Testo\Lifecycle\BeforeTest;
 use Testo\Test;
@@ -1553,6 +1557,82 @@ final class PropertyInterceptorTest
         } finally {
             $restoreEnv();
         }
+    }
+
+    public function unexercisedPropertiesAreSummedUpInOneLineWhenTheSuiteFinishes(): void
+    {
+        // PROPERTY_PHASES without random on properties with no examples: each
+        // passes having checked nothing, and the suite says so once, not once
+        // per property, on the channel the other diagnostics use. A property
+        // run twice (a repeat) counts once.
+        $restoreEnv = Env::set('PROPERTY_PHASES', 'examples,corpus');
+        $messenger = $this->createMessenger();
+        $events = new RecordingCollector();
+        $next = static fn(TestInfo $info): TestResult => new TestResult(info: $info, status: Status::Passed);
+
+        try {
+            foreach ([FalsifyingStub::class, FalsifyingStub::class, UnseededStub::class, ExamplesAndCorpusOnlyStub::class] as $stub) {
+                $result = (new PropertyInterceptor($messenger, events: $events))->runTest($this->info($stub, 'check'), $next);
+                Assert::same($result->status, Status::Passed);
+            }
+        } finally {
+            $restoreEnv();
+        }
+
+        Assert::same(count($messenger->getMessages()->channel(Messenger::CHANNEL_STDERR)), 0);
+
+        $events->fire(TestSuiteFinished::class);
+
+        $messages = $messenger->getMessages()->channel(Messenger::CHANNEL_STDERR);
+        Assert::same(count($messages), 1);
+        Assert::same($messages[0]->content, '2 properties not exercised: PROPERTY_PHASES excludes random and they have no examples');
+        Assert::same($messages[0]->level, Level::Warning);
+    }
+
+    public function phasesPinnedWithoutRandomOnAPropertyWithoutExamplesIsThisTestsError(): void
+    {
+        $interceptor = new PropertyInterceptor($this->createMessenger());
+        $next = static fn(TestInfo $info): TestResult => new TestResult(info: $info, status: Status::Passed);
+
+        $result = $interceptor->runTest($this->info(PinnedPhasesWithoutExamplesStub::class, 'check'), $next);
+
+        Assert::same($result->status, Status::Error);
+        Assert::instanceOf($result->failure, \InvalidArgumentException::class);
+        Assert::string($result->failure->getMessage())->contains('runs without Phase::Random but declares no examples');
+    }
+
+    /**
+     * Only the engine's up-front refusal becomes this test's error: the same
+     * exception class thrown by a listener still aborts the run.
+     */
+    #[DataProvider('listenerInvalidArgumentProvider')]
+    public function anInvalidArgumentFromAListenerStillPropagates(string $stub, ?string $phases): void
+    {
+        $restoreEnv = Env::set('PROPERTY_PHASES', $phases);
+        $listener = new class implements PropertyListener {
+            #[\Override]
+            public function onEvent(PropertyEvent $event): void
+            {
+                throw new \InvalidArgumentException('listener refused');
+            }
+        };
+        $next = static fn(TestInfo $info): TestResult => new TestResult(info: $info, status: Status::Passed);
+
+        try {
+            (new PropertyInterceptor($this->createMessenger(), listeners: [$listener]))->runTest($this->info($stub, 'check'), $next);
+            Assert::fail('The listener exception was swallowed');
+        } catch (\InvalidArgumentException $e) {
+            Assert::same($e->getMessage(), 'listener refused');
+        } finally {
+            $restoreEnv();
+        }
+    }
+
+    public static function listenerInvalidArgumentProvider(): iterable
+    {
+        yield 'random phase on' => [UnseededStub::class, null];
+        yield 'phases from the environment' => [UnseededStub::class, 'examples,corpus'];
+        yield 'pinned phases with examples' => [ExamplesAndCorpusOnlyStub::class, null];
     }
 
     public function envPropertyPhasesIgnoresSpacingAndCase(): void

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.0 — 2026-12-20
+
+- **Added:** properties that `PROPERTY_PHASES` leaves with nothing to check
+  (random excluded, no examples) are counted from core's
+  `PropertyNotExercised` event, and each suite ends with one warning on
+  `CHANNEL_STDERR`: `N properties not exercised: PROPERTY_PHASES excludes
+  random and they have no examples` (#102).
+- **Changed:** requires `rasuvaeff/property-testing-core` `^1.10`. Phases pinned
+  in the attribute without `Phase::Random` on a property with no examples are
+  refused by core and reported as `Status::Error` of that test.
+
 ## 1.6.1 — 2026-12-20
 
 - **Tests:** the suite passes against `property-testing-core` 1.9 and 1.10

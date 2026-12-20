@@ -17,12 +17,14 @@ use Rasuvaeff\PropertyTesting\Runner\DiagnosticLine;
 use Rasuvaeff\PropertyTesting\Runner\DiagnosticLines;
 use Rasuvaeff\PropertyTesting\Runner\DiagnosticListener;
 use Rasuvaeff\PropertyTesting\Runner\Environment;
+use Rasuvaeff\PropertyTesting\Runner\Phase;
 use Rasuvaeff\PropertyTesting\Runner\PropertyDefinition;
 use Rasuvaeff\PropertyTesting\Runner\PropertyResult;
 use Rasuvaeff\PropertyTesting\Runner\PropertyRunner;
 use Rasuvaeff\PropertyTesting\Runner\RunStatistics;
 use Testo\Assert\State\Assertion\AssertionException;
 use Testo\Assert\State\Expectation\ExpectationFailed;
+use Testo\Common\EventListenerCollector;
 use Testo\Common\Messenger;
 use Testo\Core\Context\TestInfo;
 use Testo\Core\Context\TestResult;
@@ -63,18 +65,27 @@ final readonly class PropertyInterceptor implements TestRunInterceptor
     /** @var list<PropertyListener> */
     private array $listeners;
 
+    private ?NotExercisedSummary $notExercised;
+
     /**
      * @param iterable<PropertyListener> $listeners Observers of the run's
      *   lifecycle events, notified in the given order. The verbose trace
      *   listener is appended automatically when `PROPERTY_VERBOSE` is on.
+     * @param EventListenerCollector|null $events The suite's event listeners,
+     *   injected by Testo: the properties `PROPERTY_PHASES` left unexercised
+     *   are counted per suite and summed up in one line when it finishes.
      */
     public function __construct(
         private Messenger $messenger,
         ?Clock $clock = null,
         iterable $listeners = [],
+        ?EventListenerCollector $events = null,
     ) {
         $this->runner = new PropertyRunner($clock);
         $this->listeners = array_values(is_array($listeners) ? $listeners : iterator_to_array($listeners));
+        $this->notExercised = $events instanceof EventListenerCollector ? NotExercisedSummary::of($events, static function (string $line) use ($messenger): void {
+            $messenger->log(Messenger::CHANNEL_STDERR, $line, Level::Warning);
+        }) : null;
     }
 
     /**
@@ -191,6 +202,10 @@ final readonly class PropertyInterceptor implements TestRunInterceptor
             );
         });
 
+        if ($this->notExercised instanceof NotExercisedSummary) {
+            $listeners[] = $this->notExercised;
+        }
+
         if ($environment->verbose) {
             $listeners[] = new VerboseListener($this->messenger);
         }
@@ -199,6 +214,18 @@ final readonly class PropertyInterceptor implements TestRunInterceptor
 
         try {
             $result = $this->runner->run($definition, $executor, $listeners, $corpus);
+        } catch (\InvalidArgumentException $misconfiguration) {
+            // Refused by the engine before the run (core 1.10: phases pinned
+            // without Phase::Random on a property with no examples): an error
+            // of this test, like every other misconfiguration. The same class
+            // thrown by a listener still aborts the run, as before.
+            $config = $definition->config;
+
+            if ($config->phasesFromEnvironment || $definition->examples !== [] || $config->runs(Phase::Random)) {
+                throw $misconfiguration;
+            }
+
+            return new TestResult(info: $info, status: Status::Error, failure: $misconfiguration);
         } catch (PropertyTestingException $engineError) {
             // Thrown, not returned, by the engine: core 1.4's
             // GenerationErrorException for a generator that threw (the seed and

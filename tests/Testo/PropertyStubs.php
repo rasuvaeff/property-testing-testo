@@ -1133,3 +1133,15 @@ final class GenerateStub
         return ['x' => Gen::constant(value: 7)];
     }
 }
+
+final class PinnedPhasesWithoutExamplesStub
+{
+    #[Property(runs: 10, seed: 1, generators: 'provide', phases: [Phase::Examples, Phase::Corpus])]
+    public function check(int $x): void {}
+
+    /** @return array<string, ArbitraryInterface> */
+    public static function provide(): array
+    {
+        return ['x' => Gen::intBetween(0, 10)];
+    }
+}
