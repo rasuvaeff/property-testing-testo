@@ -43,6 +43,7 @@ final class NotExercisedSummaryTest
         $summary->onEvent(new PropertyNotExercised('A::b', 'some-future-reason'));
         $summary->onEvent(new PropertyStarted('A::c', 1, 1));
         $summary->onEvent(new PropertyNotExercised('A::d', PropertyNotExercised::REASON_NO_EXAMPLES));
+        $summary->onEvent(new PropertyNotExercised('A::d', PropertyNotExercised::REASON_NO_EXAMPLES));
         $summary->flush();
         $summary->flush();
         $summary->onEvent(new PropertyNotExercised('A::e', PropertyNotExercised::REASON_NO_EXAMPLES));

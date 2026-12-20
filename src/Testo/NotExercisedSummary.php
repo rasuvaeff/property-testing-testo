@@ -24,10 +24,11 @@ use Testo\Event\TestSuite\TestSuiteFinished;
  */
 final class NotExercisedSummary implements PropertyListener
 {
-    /** @var \WeakMap<EventListenerCollector, self>|null */
-    private static ?\WeakMap $byCollector = null;
+    /** @var array<int, array{EventListenerCollector, self}> */
+    private static array $byCollector = [];
 
-    private int $count = 0;
+    /** @var array<string, string> The ids counted so far, keyed by themselves: a repeated property counts once. */
+    private array $propertyIds = [];
 
     /**
      * @param \Closure(non-empty-string): void $sink Receives the summary line.
@@ -44,14 +45,17 @@ final class NotExercisedSummary implements PropertyListener
      */
     public static function of(EventListenerCollector $events, \Closure $sink): self
     {
-        self::$byCollector ??= new \WeakMap();
-        $summary = self::$byCollector[$events] ?? null;
+        // The entry holds the collector, so its object id is never reused
+        // while the entry exists.
+        $id = spl_object_id($events);
 
-        if ($summary === null) {
-            $summary = new self($sink);
-            $events->addListener(TestSuiteFinished::class, $summary->flush(...));
-            self::$byCollector[$events] = $summary;
+        if (isset(self::$byCollector[$id])) {
+            return self::$byCollector[$id][1];
         }
+
+        $summary = new self($sink);
+        $events->addListener(TestSuiteFinished::class, $summary->flush(...));
+        self::$byCollector[$id] = [$events, $summary];
 
         return $summary;
     }
@@ -74,7 +78,7 @@ final class NotExercisedSummary implements PropertyListener
     public function onEvent(PropertyEvent $event): void
     {
         if ($event instanceof PropertyNotExercised && $event->reason === PropertyNotExercised::REASON_NO_EXAMPLES) {
-            ++$this->count;
+            $this->propertyIds[$event->propertyId] = $event->propertyId;
         }
     }
 
@@ -83,8 +87,8 @@ final class NotExercisedSummary implements PropertyListener
      */
     public function flush(): void
     {
-        $line = self::line($this->count);
-        $this->count = 0;
+        $line = self::line(\count($this->propertyIds));
+        $this->propertyIds = [];
 
         if ($line !== null) {
             ($this->sink)($line);

@@ -17,6 +17,7 @@ use Rasuvaeff\PropertyTesting\Runner\DiagnosticLine;
 use Rasuvaeff\PropertyTesting\Runner\DiagnosticLines;
 use Rasuvaeff\PropertyTesting\Runner\DiagnosticListener;
 use Rasuvaeff\PropertyTesting\Runner\Environment;
+use Rasuvaeff\PropertyTesting\Runner\Phase;
 use Rasuvaeff\PropertyTesting\Runner\PropertyDefinition;
 use Rasuvaeff\PropertyTesting\Runner\PropertyResult;
 use Rasuvaeff\PropertyTesting\Runner\PropertyRunner;
@@ -216,7 +217,14 @@ final readonly class PropertyInterceptor implements TestRunInterceptor
         } catch (\InvalidArgumentException $misconfiguration) {
             // Refused by the engine before the run (core 1.10: phases pinned
             // without Phase::Random on a property with no examples): an error
-            // of this test, like every other misconfiguration.
+            // of this test, like every other misconfiguration. The same class
+            // thrown by a listener still aborts the run, as before.
+            $config = $definition->config;
+
+            if ($config->phasesFromEnvironment || $definition->examples !== [] || $config->runs(Phase::Random)) {
+                throw $misconfiguration;
+            }
+
             return new TestResult(info: $info, status: Status::Error, failure: $misconfiguration);
         } catch (PropertyTestingException $engineError) {
             // Thrown, not returned, by the engine: core 1.4's
