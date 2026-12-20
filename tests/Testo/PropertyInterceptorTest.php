@@ -1503,14 +1503,17 @@ final class PropertyInterceptorTest
 
     public function phasesWithoutRandomNeverReachTheGenerators(): void
     {
-        // The property below would be falsified by the first random draw; with
-        // only Examples and Corpus in the list, that phase never happens.
+        // The property below would be falsified by the first random draw (the
+        // generator never yields -1); with only Examples and Corpus in the
+        // list, that phase never happens and only the example runs.
         $interceptor = new PropertyInterceptor($this->createMessenger());
-        $next = static fn(TestInfo $info): TestResult => new TestResult(
-            info: $info,
-            status: Status::Failed,
-            failure: new \RuntimeException('would fail on any input'),
-        );
+        $next = static fn(TestInfo $info): TestResult => $info->arguments[0] === -1
+            ? new TestResult(info: $info, status: Status::Passed)
+            : new TestResult(
+                info: $info,
+                status: Status::Failed,
+                failure: new \RuntimeException('would fail on any generated input'),
+            );
 
         $result = $interceptor->runTest($this->info(ExamplesAndCorpusOnlyStub::class, 'check'), $next);
 
@@ -2751,7 +2754,7 @@ final class PropertyInterceptorTest
 
             $messages = $messenger->getMessages()->channel(Messenger::CHANNEL_STDERR);
             Assert::same(count($messages), 1);
-            Assert::true(str_starts_with($messages[0]->content, sprintf('Property "check" corpus unavailable (%s): ', $operation)));
+            Assert::true(preg_match(sprintf('/^Property "check" corpus unavailable \\(%s\\): /', $operation), $messages[0]->content) === 1);
             Assert::same($messages[0]->level, Level::Warning);
         } finally {
             $restoreEnv();
@@ -2761,8 +2764,8 @@ final class PropertyInterceptorTest
 
     public static function unreachableCorpusProvider(): iterable
     {
-        yield 'uncreatable directory' => ['uncreatable directory', 'remember', true];
-        yield 'regular file' => ['regular file', 'remember', true];
+        yield 'uncreatable directory' => ['uncreatable directory', '(recall|remember)', true];
+        yield 'regular file' => ['regular file', '(recall|remember)', true];
         yield 'refused redis' => ['refused redis', 'recall', false];
     }
 

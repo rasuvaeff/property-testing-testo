@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.1 — 2026-12-20
+
+- **Tests:** the suite passes against `property-testing-core` 1.9 and 1.10
+  alike. The phases-without-random test gives its property one example (1.10
+  rejects such a property without examples), and the unusable filesystem
+  corpus datasets accept the `recall` operation, which 1.10 reports instead of
+  `remember`. No source change.
+
 ## 1.6.0 — 2026-12-20
 
 - **Added:** corpus failures are reported. Every run registers core's

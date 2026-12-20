@@ -583,13 +583,19 @@ final class ShrinkOffStub
 
 final class ExamplesAndCorpusOnlyStub
 {
-    #[Property(runs: 100, seed: 42, generators: 'provide', phases: [Phase::Examples, Phase::Corpus])]
+    #[Property(runs: 100, seed: 42, generators: 'provide', examples: 'cases', phases: [Phase::Examples, Phase::Corpus])]
     public function check(int $x): void {}
 
     /** @return array<string, ArbitraryInterface> */
     public static function provide(): array
     {
         return ['x' => Gen::intBetween(0, 10_000)];
+    }
+
+    /** @return list<list<int>> */
+    public static function cases(): array
+    {
+        return [[-1]];
     }
 }
 
