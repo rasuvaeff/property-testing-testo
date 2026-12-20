@@ -1506,18 +1506,31 @@ final class PropertyInterceptorTest
         // The property below would be falsified by the first random draw (the
         // generator never yields -1); with only Examples and Corpus in the
         // list, that phase never happens and only the example runs.
+        $dir = $this->tempStorageDir();
+        $restoreEnv = Env::set('PROPERTY_DB', $dir);
+        $calls = 0;
         $interceptor = new PropertyInterceptor($this->createMessenger());
-        $next = static fn(TestInfo $info): TestResult => $info->arguments[0] === -1
-            ? new TestResult(info: $info, status: Status::Passed)
-            : new TestResult(
-                info: $info,
-                status: Status::Failed,
-                failure: new \RuntimeException('would fail on any generated input'),
-            );
+        $next = static function (TestInfo $info) use (&$calls): TestResult {
+            ++$calls;
 
-        $result = $interceptor->runTest($this->info(ExamplesAndCorpusOnlyStub::class, 'check'), $next);
+            return $info->arguments[0] === -1
+                ? new TestResult(info: $info, status: Status::Passed)
+                : new TestResult(
+                    info: $info,
+                    status: Status::Failed,
+                    failure: new \RuntimeException('would fail on any generated input'),
+                );
+        };
+
+        try {
+            $result = $interceptor->runTest($this->info(ExamplesAndCorpusOnlyStub::class, 'check'), $next);
+        } finally {
+            $restoreEnv();
+            $this->cleanupDir($dir);
+        }
 
         Assert::same($result->status, Status::Passed);
+        Assert::same($calls, 1);
     }
 
     public function envPropertyPhasesOverridesTheAttribute(): void
