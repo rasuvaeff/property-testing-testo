@@ -49,8 +49,8 @@ final readonly class Property implements Interceptable
      * @param int $runs Number of successful random inputs to check. Discarded inputs do not count.
      * @param ?int $seed Fixed seed for reproducibility. Omit to let the runner pick a random one
      *        (the failing seed is reported by {@see PropertyViolationException}).
-     * @param (callable(): array<string, ArbitraryInterface>)|array<array-key, mixed>|string|null $generators
-     *        Method name or callable returning array<string, ArbitraryInterface>. Defaults to
+     * @param (callable(): array<string, ArbitraryInterface<mixed>>)|array<array-key, mixed>|string|null $generators
+     *        Method name or callable returning array<string, ArbitraryInterface<mixed>>. Defaults to
      *        `<testMethod>Generators`.
      * @param ?int $maxShrinks Cap on the number of accepted shrink steps. Null (default) means
      *        no cap. 0 disables shrinking, reporting the original counterexample unchanged.
@@ -96,7 +96,7 @@ final readonly class Property implements Interceptable
      *        may be partial; it may also cover everything, in which case auto derives nothing.
      *        Deliberately opt-in and deliberately without an environment knob: the environment
      *        dials the suite, while this changes what one property's arguments mean.
-     * @param ?class-string<\Throwable> $throws The exception class every run must throw. A run that
+     * @param ?string $throws The exception class every run must throw. A run that
      *        throws it (or a subclass) passes; one that returns normally fails with
      *        `Expected <class> to be thrown, but it was not` and shrinks like any other
      *        counterexample; one that throws another class fails with that throw. A skip and an

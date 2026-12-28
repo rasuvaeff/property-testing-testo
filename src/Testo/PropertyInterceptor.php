@@ -210,7 +210,15 @@ final readonly class PropertyInterceptor implements TestRunInterceptor
             $listeners[] = new VerboseListener($this->messenger);
         }
 
-        $executor = new TestoTrialExecutor($info, \Closure::fromCallable($next), $property->throws, $property->failOn);
+        // `validate()` already rejected a non-Throwable `throws` for this
+        // property; narrowing here keeps the docblock of `Property::$throws`
+        // honest (it is unvalidated attribute input) while the executor still
+        // receives the checked `class-string`.
+        $throws = \is_string($property->throws) && \is_a($property->throws, \Throwable::class, true)
+            ? $property->throws
+            : null;
+
+        $executor = new TestoTrialExecutor($info, \Closure::fromCallable($next), $throws, $property->failOn);
 
         try {
             $result = $this->runner->run($definition, $executor, $listeners, $corpus);
@@ -363,7 +371,7 @@ final readonly class PropertyInterceptor implements TestRunInterceptor
     }
 
     /**
-     * @return array<string, ArbitraryInterface>
+     * @return array<string, ArbitraryInterface<mixed>>
      */
     private function resolveGenerators(\ReflectionMethod $testMethod, TestInfo $info, Property $property): array
     {
@@ -405,7 +413,7 @@ final readonly class PropertyInterceptor implements TestRunInterceptor
             ));
         }
 
-        /** @var array<string, ArbitraryInterface> $typed */
+        /** @var array<string, ArbitraryInterface<mixed>> $typed */
         $typed = [];
         foreach ($generators as $name => $generator) {
             if (!$generator instanceof ArbitraryInterface) {
