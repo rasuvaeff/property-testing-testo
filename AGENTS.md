@@ -252,14 +252,12 @@ replay (`PropertyDefinition::$replayRegressions = false`), the **env**
   the mark stale).
   No passing run at all (phases without Random) keeps `Passed`. Pinned
   end-to-end by `AssertionFreeFixture`.
-- **CI workflows are SHA-pinned.** Every `uses:` in `.github/workflows/*.yml`
-  references a 40-char commit SHA with a `# vN` trailing comment
-  (e.g. `actions/checkout@<sha> # v4`). Never revert to floating `@vN` tags.
-  Updates go through Dependabot, which bumps the SHA and preserves the comment.
-  Workflows also carry `permissions: { contents: read }` at workflow level and
-  `persist-credentials: false` on every `actions/checkout` step. Verify with
-  `zizmor --persona=auditor .github/` — must report no `unpinned-uses`,
-  `excessive-permissions`, or `artipacked` findings.
+- **CI steps live in [`rasuvaeff/ci`](https://github.com/rasuvaeff/ci).** The
+  workflows here keep the jobs, their names and the PHP matrix, and call
+  `rasuvaeff/ci/<action>@v1`. Fix a step there, not here. Job names are
+  required checks and `release.yml` looks them up: do not rename them. Any
+  other `uses:` must reference a 40-char commit SHA with a `# vN` comment.
+  Verify with `zizmor --persona=auditor .github/`.
 
 ## When you finish
 

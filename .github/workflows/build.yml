@@ -9,9 +9,11 @@ on:
 permissions:
   contents: read
 
+# Only a pull request cancels its own stale runs. Every push to master gets a
+# group of its own: that run carries the full mutation pass.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -244,36 +246,17 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up
+        uses: rasuvaeff/ci/setup@v1
         with:
-          persist-credentials: false
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
-        with:
-          php-version: '8.4'
-          coverage: pcov
+          php: '8.4'
           extensions: mbstring
-          tools: composer:v2
+          coverage: pcov
+          # HEAD is the PR merge commit; its first parent is the mutation base.
+          fetch-depth: 2
 
-      - name: Cache Composer dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.composer/cache
-          key: composer-${{ runner.os }}-${{ hashFiles('**/composer.json') }}
-          restore-keys: composer-${{ runner.os }}-
-
-      - name: Install dependencies
-        run: composer install --no-interaction --no-progress --prefer-dist
-
-      # No PROPERTY_DB here, deliberately — see AGENTS.md, "Why this suite has
-      # no regression corpus in CI".
-      - name: Test with coverage
-        run: composer test:coverage:ci
-
-      - name: Mutation testing
-        run: composer mutation
+      - name: Coverage and mutation
+        uses: rasuvaeff/ci/coverage@v1
 
   compatibility:
     name: Backward compatibility
@@ -282,83 +265,14 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up
+        uses: rasuvaeff/ci/setup@v1
         with:
-          persist-credentials: false
+          # roave compares sources statically: one PHP version is enough, and
+          # 8.5 is the newest it installs on.
+          php: '8.5'
+          extensions: mbstring, bcmath, intl
           fetch-depth: 0
 
-      - name: Setup PHP
-        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
-        with:
-          # roave compares the two revisions' sources statically, so one PHP
-          # version is enough; 8.5 is the newest it installs on (~8.4 || ~8.5).
-          php-version: '8.5'
-          coverage: none
-          extensions: mbstring, bcmath, intl
-          tools: composer:v2
-
-      - name: Cache Composer dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.composer/cache
-          key: composer-${{ runner.os }}-${{ hashFiles('**/composer.json') }}
-          restore-keys: composer-${{ runner.os }}-
-
-      - name: Install dependencies
-        run: composer install --no-interaction --no-progress --prefer-dist
-
       - name: Backward compatibility check
-        # Real breaks pass only across an intentional compatibility boundary:
-        # a higher major after 1.0, or a higher minor while the package is
-        # still below 1.0. The top version heading in CHANGELOG.md declares
-        # that boundary; patch releases stay gated on a clean report.
-        #
-        # A report made up ENTIRELY of "[BC] SKIPPED: ..." lines is also a
-        # pass: SKIPPED means roave/better-reflection could not statically
-        # parse a construct (observed for enum-case and `new Expr()` default
-        # values in promoted constructor properties) - it is not a detected
-        # break. Once a class contains this pattern, EVERY future run reports
-        # the identical SKIPPED finding against ANY --from tag, including a
-        # diff against itself, so gating on it would permanently block every
-        # subsequent PR regardless of content. A single genuine
-        # "[BC] CHANGED:"/"[BC] REMOVED:"/"[BC] ADDED:" line anywhere in the
-        # report still fails the build.
-        run: |
-          LATEST="$(git describe --tags --abbrev=0 2>/dev/null || true)"
-          if [ -z "$LATEST" ]; then
-            echo "No previous tag - skipping BC check"
-            exit 0
-          fi
-          CODE=0
-          OUTPUT="$(composer bc-check -- --from="$LATEST" --install-development-dependencies 2>&1)" || CODE=$?
-          printf '%s\n' "$OUTPUT"
-          if [ "$CODE" -eq 0 ]; then
-            exit 0
-          fi
-          NEXT="$(grep -m1 -oE '## [0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
-          LATEST_VERSION="${LATEST#v}"
-          LATEST_MAJOR="${LATEST_VERSION%%.*}"
-          LATEST_MINOR="${LATEST_VERSION#*.}"; LATEST_MINOR="${LATEST_MINOR%%.*}"
-          NEXT_MAJOR="${NEXT%%.*}"
-          NEXT_MINOR="${NEXT#*.}"; NEXT_MINOR="${NEXT_MINOR%%.*}"
-          # Only code 3 means "breaks detected". Anything else is roave itself
-          # failing (128 when it cannot clone or resolve the old tag), and a
-          # crash must never be waved through by a CHANGELOG heading or a
-          # SKIPPED-only report.
-          if [ "$CODE" -eq 3 ] && [ -n "$NEXT_MAJOR" ] && {
-            [ "$NEXT_MAJOR" -gt "$LATEST_MAJOR" ] ||
-            { [ "$LATEST_MAJOR" -eq 0 ] && [ "$NEXT_MAJOR" -eq 0 ] && [ "$NEXT_MINOR" -gt "$LATEST_MINOR" ]; }
-          }; then
-            echo "CHANGELOG declares $NEXT - an intentional compatibility boundary over $LATEST; BC breaks are expected, treating as pass."
-            exit 0
-          fi
-          if [ "$CODE" -eq 3 ]; then
-            TOTAL="$(printf '%s\n' "$OUTPUT" | { grep -cE '^\[BC\] ' || true; })"
-            SKIPPED="$(printf '%s\n' "$OUTPUT" | { grep -cE '^\[BC\] SKIPPED:' || true; })"
-            if [ "$TOTAL" -gt 0 ] && [ "$TOTAL" -eq "$SKIPPED" ]; then
-              echo "All $TOTAL finding(s) are roave/better-reflection SKIPPED entries (a static-analysis limitation, not a detected break); treating as pass."
-              exit 0
-            fi
-          fi
-          exit "$CODE"
+        uses: rasuvaeff/ci/compatibility@v1
